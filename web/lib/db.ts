@@ -8,6 +8,7 @@ export interface Prompt {
   conversation_id: number;
   content: string;
   prompt_index: number;
+  model_name: string | null;
   timestamp: string;
 }
 
@@ -22,6 +23,7 @@ export interface Conversation {
 export interface PromptWithTopic extends Prompt {
   topic: string;
   source: string | null;
+  model_name: string | null;
 }
 
 export interface ConversationWithPrompts extends Conversation {
@@ -49,7 +51,7 @@ export function getPromptsByDate(): DateGroup[] {
     .all() as Conversation[];
 
   const promptStmt = db.prepare(
-    `SELECT id, conversation_id, content, prompt_index, timestamp
+    `SELECT id, conversation_id, content, prompt_index, model_name, timestamp
      FROM prompts
      WHERE conversation_id = ?
      ORDER BY prompt_index ASC`
@@ -86,7 +88,7 @@ export function getPromptsByTopic(): ConversationWithPrompts[] {
     .all() as Conversation[];
 
   const promptStmt = db.prepare(
-    `SELECT id, conversation_id, content, prompt_index, timestamp
+    `SELECT id, conversation_id, content, prompt_index, model_name, timestamp
      FROM prompts
      WHERE conversation_id = ?
      ORDER BY prompt_index ASC`
@@ -118,7 +120,7 @@ export function getPromptsBySource(): SourceGroup[] {
     .all() as Conversation[];
 
   const promptStmt = db.prepare(
-    `SELECT id, conversation_id, content, prompt_index, timestamp
+    `SELECT id, conversation_id, content, prompt_index, model_name, timestamp
      FROM prompts
      WHERE conversation_id = ?
      ORDER BY prompt_index ASC`
@@ -176,7 +178,7 @@ export function searchPrompts(query: string): PromptWithTopic[] {
 
   const results = db
     .prepare(
-      `SELECT p.id, p.conversation_id, p.content, p.prompt_index, p.timestamp,
+      `SELECT p.id, p.conversation_id, p.content, p.prompt_index, p.model_name, p.timestamp,
               c.topic, c.source
        FROM prompts p
        JOIN conversations c ON c.id = p.conversation_id

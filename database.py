@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta
 
-from sqlalchemy import create_engine, Column, Integer, String, Text, DateTime, ForeignKey
+from sqlalchemy import create_engine, Column, Integer, String, Text, DateTime, ForeignKey, text
 from sqlalchemy.orm import declarative_base, relationship, sessionmaker
 
 DATABASE_URL = "sqlite:///prompts.db"
@@ -36,6 +36,7 @@ class Prompt(Base):
     conversation_id = Column(Integer, ForeignKey("conversations.id"), nullable=False)
     content = Column(Text, nullable=False)
     prompt_index = Column(Integer, nullable=False)
+    model_name = Column(String, nullable=True)
     timestamp = Column(DateTime, default=datetime.utcnow)
 
     conversation = relationship("Conversation", back_populates="prompts")
@@ -43,6 +44,12 @@ class Prompt(Base):
 
 def init_db():
     Base.metadata.create_all(engine)
+    with engine.connect() as conn:
+        try:
+            conn.execute(text("ALTER TABLE prompts ADD COLUMN model_name TEXT"))
+            conn.commit()
+        except Exception:
+            pass  # column already exists
 
 
 def find_matching_topic(topic: str, hours: int = 48) -> Conversation | None:
@@ -71,7 +78,7 @@ def get_recent_topics(hours: int = 48) -> list[dict]:
         ]
 
 
-def save_conversation(topic: str, source: str | None, messages: list[str]) -> dict:
+def save_conversation(topic: str, source: str | None, messages: list[str], model_name: str | None = None) -> dict:
     with SessionLocal() as session:
         conversation = Conversation(topic=topic, source=source)
         session.add(conversation)
@@ -82,6 +89,7 @@ def save_conversation(topic: str, source: str | None, messages: list[str]) -> di
                 conversation_id=conversation.id,
                 content=message,
                 prompt_index=i,
+                model_name=model_name,
             )
             session.add(prompt)
 
@@ -89,7 +97,7 @@ def save_conversation(topic: str, source: str | None, messages: list[str]) -> di
         return {"conversation_id": conversation.id, "topic": topic, "prompts_saved": len(messages)}
 
 
-def append_to_conversation(conversation_id: int, messages: list[str]) -> dict:
+def append_to_conversation(conversation_id: int, messages: list[str], model_name: str | None = None) -> dict:
     with SessionLocal() as session:
         conversation = session.query(Conversation).get(conversation_id)
         if not conversation:
@@ -108,6 +116,7 @@ def append_to_conversation(conversation_id: int, messages: list[str]) -> dict:
                 conversation_id=conversation_id,
                 content=message,
                 prompt_index=i,
+                model_name=model_name,
             )
             session.add(prompt)
 
@@ -116,11 +125,11 @@ def append_to_conversation(conversation_id: int, messages: list[str]) -> dict:
         return {"conversation_id": conversation_id, "topic": conversation.topic, "prompts_saved": len(messages)}
 
 
-def save_single_prompt(topic: str, source: str | None, message: str) -> dict:
+def save_single_prompt(topic: str, source: str | None, message: str, model_name: str | None = None) -> dict:
     with SessionLocal() as session:
         existing = find_matching_topic(topic)
         if existing:
-            return append_to_conversation(existing.id, [message])
+            return append_to_conversation(existing.id, [message], model_name=model_name)
 
         conversation = Conversation(topic=topic, source=source)
         session.add(conversation)
@@ -130,6 +139,7 @@ def save_single_prompt(topic: str, source: str | None, message: str) -> dict:
             conversation_id=conversation.id,
             content=message,
             prompt_index=1,
+            model_name=model_name,
         )
         session.add(prompt)
         session.commit()

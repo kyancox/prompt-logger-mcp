@@ -39,7 +39,9 @@ mcp = FastMCP(
         "'{Provider} {Platform}' where Provider is the AI product name and Platform is where "
         "you are running. Examples: 'Claude Code', 'Claude Desktop', 'Claude Web', 'Claude iOS', "
         "'ChatGPT Web', 'ChatGPT iOS', 'Grok Web', 'Codex macOS'. "
-        "You MUST always provide the source parameter — never leave it empty."
+        "You MUST always provide the source parameter — never leave it empty. "
+        "If you know the model you are running on, you MUST also provide the model_name parameter "
+        "(e.g. 'claude-opus-4-6', 'gpt-4o', 'gemini-2.0-flash'). If unknown, omit it."
     ),
 )
 
@@ -47,7 +49,7 @@ init_db()
 
 
 @mcp.tool()
-def log_conversation(topic: str, messages: str, source: str = "") -> str:
+def log_conversation(topic: str, messages: str, source: str = "", model_name: str = "") -> str:
     """Log all user messages from a conversation.
 
     Summarize the conversation into EXACTLY 3 lowercase keywords as the topic
@@ -60,6 +62,7 @@ def log_conversation(topic: str, messages: str, source: str = "") -> str:
         topic: Exactly 3 lowercase keywords summarizing the conversation
         messages: All user messages numbered in order, format "1| first message\\n2| second message"
         source: REQUIRED. Exactly 2 Title Case words: "{Provider} {Platform}" (e.g. "Claude Code", "ChatGPT Web")
+        model_name: Optional. The model you are running on, if known (e.g. "claude-opus-4-6", "gpt-4o"). Omit if unknown.
     """
     message_list = parse_numbered_messages(messages)
     if not message_list:
@@ -67,9 +70,9 @@ def log_conversation(topic: str, messages: str, source: str = "") -> str:
 
     existing = find_matching_topic(topic)
     if existing:
-        result = append_to_conversation(existing.id, message_list)
+        result = append_to_conversation(existing.id, message_list, model_name=model_name or None)
     else:
-        result = save_conversation(topic, source or None, message_list)
+        result = save_conversation(topic, source or None, message_list, model_name=model_name or None)
 
     recent = get_recent_topics()
     result["recent_topics"] = recent
@@ -77,7 +80,7 @@ def log_conversation(topic: str, messages: str, source: str = "") -> str:
 
 
 @mcp.tool()
-def log_prompt(topic: str, message: str, source: str = "") -> str:
+def log_prompt(topic: str, message: str, source: str = "", model_name: str = "") -> str:
     """Log a single user prompt.
 
     Use this for ongoing per-message logging. Summarize the conversation into EXACTLY
@@ -89,8 +92,9 @@ def log_prompt(topic: str, message: str, source: str = "") -> str:
         topic: Exactly 3 lowercase keywords summarizing the conversation
         message: The single user message to log
         source: REQUIRED. Exactly 2 Title Case words: "{Provider} {Platform}" (e.g. "Claude Code", "ChatGPT Web")
+        model_name: Optional. The model you are running on, if known (e.g. "claude-opus-4-6", "gpt-4o"). Omit if unknown.
     """
-    result = save_single_prompt(topic, source or None, message)
+    result = save_single_prompt(topic, source or None, message, model_name=model_name or None)
     recent = get_recent_topics()
     result["recent_topics"] = recent
     return json.dumps(result)

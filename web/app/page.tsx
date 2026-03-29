@@ -7,6 +7,7 @@ interface Prompt {
   conversation_id: number;
   content: string;
   prompt_index: number;
+  model_name: string | null;
   timestamp: string;
 }
 
@@ -29,6 +30,7 @@ interface SearchResult {
   conversation_id: number;
   content: string;
   prompt_index: number;
+  model_name: string | null;
   timestamp: string;
   topic: string;
   source: string | null;
@@ -229,6 +231,17 @@ function ConversationCard({
                     >
                       {formatTime(prompt.timestamp)}
                     </span>
+                    {prompt.model_name && (
+                      <span
+                        className="text-[10px] font-mono px-1.5 py-0.5 rounded-sm"
+                        style={{
+                          color: "var(--text-muted)",
+                          background: "var(--bg-primary)",
+                        }}
+                      >
+                        {prompt.model_name}
+                      </span>
+                    )}
                     {confirming === prompt.id ? (
                       <span className="flex items-center gap-2">
                         <button
