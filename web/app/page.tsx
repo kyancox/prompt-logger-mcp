@@ -34,13 +34,18 @@ interface SearchResult {
   source: string | null;
 }
 
+interface SourceGroup {
+  source: string;
+  conversations: ConversationWithPrompts[];
+}
+
 interface Stats {
   totalPrompts: number;
   totalConversations: number;
   sources: { source: string; count: number }[];
 }
 
-type View = "date" | "topic" | "search";
+type View = "date" | "topic" | "source" | "search";
 
 function sourceColor(source: string | null): string {
   switch (source?.toLowerCase()) {
@@ -79,12 +84,27 @@ function formatTime(timestamp: string): string {
 function ConversationCard({
   conversation,
   index,
+  onDelete,
 }: {
   conversation: ConversationWithPrompts;
   index: number;
+  onDelete: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const [confirming, setConfirming] = useState<"conversation" | number | null>(null);
   const staggerClass = `stagger-${Math.min(index + 1, 8)}`;
+
+  const handleDelete = async (type: "conversation" | "prompt", id: number) => {
+    const res = await fetch("/api/prompts", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type, id }),
+    });
+    if (res.ok) {
+      setConfirming(null);
+      onDelete();
+    }
+  };
 
   return (
     <div
@@ -93,45 +113,80 @@ function ConversationCard({
         borderLeft: `2px solid ${sourceColor(conversation.source)}`,
       }}
     >
-      <button
-        onClick={() => setExpanded(!expanded)}
-        className="w-full text-left px-5 py-4 transition-colors duration-150 hover:bg-[var(--bg-hover)] group"
+      <div
+        className="flex items-center transition-colors duration-150 hover:bg-[var(--bg-hover)] group"
         style={{ background: "var(--bg-secondary)" }}
       >
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <span
-              className="text-[10px] uppercase tracking-[0.15em] font-medium px-2 py-0.5 rounded-sm"
-              style={{
-                color: sourceColor(conversation.source),
-                background: `color-mix(in srgb, ${sourceColor(conversation.source)} 10%, transparent)`,
-              }}
-            >
-              {conversation.source || "unknown"}
-            </span>
-            <span className="text-sm font-medium" style={{ color: "var(--text-primary)" }}>
-              {conversation.topic}
-            </span>
+        <button
+          onClick={() => setExpanded(!expanded)}
+          className="flex-1 text-left px-5 py-4"
+        >
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <span
+                className="text-[10px] uppercase tracking-[0.15em] font-medium px-2 py-0.5 rounded-sm"
+                style={{
+                  color: sourceColor(conversation.source),
+                  background: `color-mix(in srgb, ${sourceColor(conversation.source)} 10%, transparent)`,
+                }}
+              >
+                {conversation.source || "unknown"}
+              </span>
+              <span className="text-sm font-medium" style={{ color: "var(--text-primary)" }}>
+                {conversation.topic}
+              </span>
+            </div>
+            <div className="flex items-center gap-4">
+              <span
+                className="text-xs tabular-nums"
+                style={{ color: "var(--text-muted)" }}
+              >
+                {conversation.prompts.length} prompt{conversation.prompts.length !== 1 ? "s" : ""}
+              </span>
+              <svg
+                className={`w-3.5 h-3.5 transition-transform duration-200 ${expanded ? "rotate-180" : ""}`}
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                style={{ color: "var(--text-muted)" }}
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+              </svg>
+            </div>
           </div>
-          <div className="flex items-center gap-4">
-            <span
-              className="text-xs tabular-nums"
-              style={{ color: "var(--text-muted)" }}
+        </button>
+        {confirming === "conversation" ? (
+          <div className="flex items-center gap-2 pr-4">
+            <button
+              onClick={() => handleDelete("conversation", conversation.id)}
+              className="text-[10px] uppercase tracking-wider px-2 py-1 rounded-sm transition-colors text-red-400 bg-red-400/10 hover:bg-red-400/20"
             >
-              {conversation.prompts.length} prompt{conversation.prompts.length !== 1 ? "s" : ""}
-            </span>
+              confirm
+            </button>
+            <button
+              onClick={() => setConfirming(null)}
+              className="text-[10px] uppercase tracking-wider px-2 py-1 text-[var(--text-muted)] hover:text-[var(--text-secondary)] transition-colors"
+            >
+              cancel
+            </button>
+          </div>
+        ) : (
+          <button
+            onClick={() => setConfirming("conversation")}
+            className="opacity-0 group-hover:opacity-100 transition-all pr-4 text-[var(--text-muted)] hover:text-red-400"
+            title="Delete conversation"
+          >
             <svg
-              className={`w-3.5 h-3.5 transition-transform duration-200 ${expanded ? "rotate-180" : ""}`}
+              className="w-3.5 h-3.5"
               fill="none"
               viewBox="0 0 24 24"
               stroke="currentColor"
-              style={{ color: "var(--text-muted)" }}
             >
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
             </svg>
-          </div>
-        </div>
-      </button>
+          </button>
+        )}
+      </div>
 
       {expanded && (
         <div
@@ -146,7 +201,7 @@ function ConversationCard({
               key={prompt.id}
               className={`px-5 py-3.5 opacity-0 animate-slide-in stagger-${Math.min(i + 1, 8)} ${
                 i !== conversation.prompts.length - 1 ? "border-b" : ""
-              }`}
+              } group/prompt`}
               style={{ borderColor: "var(--border)" }}
             >
               <div className="flex items-start gap-3">
@@ -163,12 +218,37 @@ function ConversationCard({
                   >
                     {prompt.content}
                   </p>
-                  <span
-                    className="text-[10px] mt-1.5 block tabular-nums"
-                    style={{ color: "var(--text-muted)" }}
-                  >
-                    {formatTime(prompt.timestamp)}
-                  </span>
+                  <div className="flex items-center gap-3 mt-1.5">
+                    <span
+                      className="text-[10px] tabular-nums"
+                      style={{ color: "var(--text-muted)" }}
+                    >
+                      {formatTime(prompt.timestamp)}
+                    </span>
+                    {confirming === prompt.id ? (
+                      <span className="flex items-center gap-2">
+                        <button
+                          onClick={() => handleDelete("prompt", prompt.id)}
+                          className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded-sm transition-colors text-red-400 bg-red-400/10 hover:bg-red-400/20"
+                        >
+                          confirm
+                        </button>
+                        <button
+                          onClick={() => setConfirming(null)}
+                          className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 text-[var(--text-muted)] hover:text-[var(--text-secondary)] transition-colors"
+                        >
+                          cancel
+                        </button>
+                      </span>
+                    ) : (
+                      <button
+                        onClick={() => setConfirming(prompt.id)}
+                        className="opacity-0 group-hover/prompt:opacity-100 transition-all text-[10px] uppercase tracking-wider text-[var(--text-muted)] hover:text-red-400"
+                      >
+                        delete
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
@@ -221,6 +301,7 @@ export default function Home() {
   const [view, setView] = useState<View>("date");
   const [dateGroups, setDateGroups] = useState<DateGroup[]>([]);
   const [conversations, setConversations] = useState<ConversationWithPrompts[]>([]);
+  const [sourceGroups, setSourceGroups] = useState<SourceGroup[]>([]);
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -252,6 +333,9 @@ export default function Home() {
       } else if (data.view === "topic") {
         setConversations(data.conversations);
         setView("topic");
+      } else if (data.view === "source") {
+        setSourceGroups(data.sourceGroups);
+        setView("source");
       } else {
         setDateGroups(data.dateGroups);
         setStats(data.stats);
@@ -293,7 +377,13 @@ export default function Home() {
             sum + g.conversations.reduce((s, c) => s + c.prompts.length, 0),
           0
         )
-      : conversations.reduce((sum, c) => sum + c.prompts.length, 0);
+      : view === "source"
+        ? sourceGroups.reduce(
+            (sum, g) =>
+              sum + g.conversations.reduce((s, c) => s + c.prompts.length, 0),
+            0
+          )
+        : conversations.reduce((sum, c) => sum + c.prompts.length, 0);
 
   return (
     <div className="min-h-screen noise-bg" style={{ background: "var(--bg-primary)" }}>
@@ -352,33 +442,24 @@ export default function Home() {
               className="flex rounded-sm overflow-hidden border"
               style={{ borderColor: "var(--border)" }}
             >
-              <button
-                onClick={() => handleViewChange("date")}
-                className="px-4 py-2 text-[11px] uppercase tracking-wider font-medium transition-colors duration-150"
-                style={{
-                  background:
-                    view === "date" || view === "search"
-                      ? "var(--bg-tertiary)"
-                      : "transparent",
-                  color:
-                    view === "date" || view === "search"
-                      ? "var(--accent)"
-                      : "var(--text-muted)",
-                }}
-              >
-                By Date
-              </button>
-              <button
-                onClick={() => handleViewChange("topic")}
-                className="px-4 py-2 text-[11px] uppercase tracking-wider font-medium transition-colors duration-150 border-l"
-                style={{
-                  borderColor: "var(--border)",
-                  background: view === "topic" ? "var(--bg-tertiary)" : "transparent",
-                  color: view === "topic" ? "var(--accent)" : "var(--text-muted)",
-                }}
-              >
-                By Topic
-              </button>
+              {(["date", "topic", "source"] as const).map((tab, i) => {
+                const label = tab === "source" ? "By Provider" : tab === "topic" ? "By Topic" : "By Date";
+                const isActive = view === tab || (tab === "date" && view === "search");
+                return (
+                  <button
+                    key={tab}
+                    onClick={() => handleViewChange(tab)}
+                    className={`px-4 py-2 text-[11px] uppercase tracking-wider font-medium transition-colors duration-150 ${i > 0 ? "border-l" : ""}`}
+                    style={{
+                      borderColor: i > 0 ? "var(--border)" : undefined,
+                      background: isActive ? "var(--bg-tertiary)" : "transparent",
+                      color: isActive ? "var(--accent)" : "var(--text-muted)",
+                    }}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
             </div>
 
             <form onSubmit={handleSearch} className="flex-1 flex">
@@ -490,7 +571,7 @@ export default function Home() {
                 </div>
                 <div className="flex flex-col gap-2">
                   {group.conversations.map((conv, i) => (
-                    <ConversationCard key={conv.id} conversation={conv} index={i} />
+                    <ConversationCard key={conv.id} conversation={conv} index={i} onDelete={() => fetchData(view)} />
                   ))}
                 </div>
               </section>
@@ -514,9 +595,53 @@ export default function Home() {
         {!loading && !error && view === "topic" && (
           <div className="flex flex-col gap-2">
             {conversations.map((conv, i) => (
-              <ConversationCard key={conv.id} conversation={conv} index={i} />
+              <ConversationCard key={conv.id} conversation={conv} index={i} onDelete={() => fetchData(view)} />
             ))}
             {conversations.length === 0 && (
+              <div className="text-center py-20">
+                <p
+                  className="text-xl mb-2"
+                  style={{ fontFamily: "var(--font-serif)", color: "var(--text-secondary)" }}
+                >
+                  Nothing here yet
+                </p>
+                <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+                  Start logging prompts through the MCP server
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+
+        {!loading && !error && view === "source" && (
+          <div className="flex flex-col gap-10">
+            {sourceGroups.map((group) => (
+              <section key={group.source} className="animate-fade-in">
+                <div className="flex items-center gap-4 mb-4">
+                  <span
+                    className="text-[11px] uppercase tracking-[0.15em] font-medium px-2.5 py-1 rounded-sm"
+                    style={{
+                      color: sourceColor(group.source),
+                      background: `color-mix(in srgb, ${sourceColor(group.source)} 12%, transparent)`,
+                    }}
+                  >
+                    {group.source}
+                  </span>
+                  <div className="flex-1 h-px" style={{ background: "var(--border)" }} />
+                  <span className="text-[10px] tabular-nums" style={{ color: "var(--text-muted)" }}>
+                    {group.conversations.length} conversation{group.conversations.length !== 1 ? "s" : ""}
+                    {" / "}
+                    {group.conversations.reduce((s, c) => s + c.prompts.length, 0)} prompts
+                  </span>
+                </div>
+                <div className="flex flex-col gap-2">
+                  {group.conversations.map((conv, i) => (
+                    <ConversationCard key={conv.id} conversation={conv} index={i} onDelete={() => fetchData(view)} />
+                  ))}
+                </div>
+              </section>
+            ))}
+            {sourceGroups.length === 0 && (
               <div className="text-center py-20">
                 <p
                   className="text-xl mb-2"

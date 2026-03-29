@@ -33,8 +33,8 @@ export interface DateGroup {
   conversations: ConversationWithPrompts[];
 }
 
-function getDb() {
-  return new Database(DB_PATH, { readonly: true });
+function getDb(readonly = true) {
+  return new Database(DB_PATH, { readonly });
 }
 
 export function getPromptsByDate(): DateGroup[] {
@@ -99,6 +99,76 @@ export function getPromptsByTopic(): ConversationWithPrompts[] {
 
   db.close();
   return result;
+}
+
+export interface SourceGroup {
+  source: string;
+  conversations: ConversationWithPrompts[];
+}
+
+export function getPromptsBySource(): SourceGroup[] {
+  const db = getDb();
+
+  const conversations = db
+    .prepare(
+      `SELECT id, topic, source, created_at, updated_at
+       FROM conversations
+       ORDER BY source ASC, updated_at DESC`
+    )
+    .all() as Conversation[];
+
+  const promptStmt = db.prepare(
+    `SELECT id, conversation_id, content, prompt_index, timestamp
+     FROM prompts
+     WHERE conversation_id = ?
+     ORDER BY prompt_index ASC`
+  );
+
+  const sourceMap = new Map<string, ConversationWithPrompts[]>();
+
+  for (const conv of conversations) {
+    const prompts = promptStmt.all(conv.id) as Prompt[];
+    const source = conv.source || "unknown";
+
+    if (!sourceMap.has(source)) {
+      sourceMap.set(source, []);
+    }
+    sourceMap.get(source)!.push({ ...conv, prompts });
+  }
+
+  db.close();
+
+  return Array.from(sourceMap.entries())
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([source, conversations]) => ({ source, conversations }));
+}
+
+export function deleteConversation(conversationId: number): void {
+  const db = getDb(false);
+  db.prepare("DELETE FROM prompts WHERE conversation_id = ?").run(conversationId);
+  db.prepare("DELETE FROM conversations WHERE id = ?").run(conversationId);
+  db.close();
+}
+
+export function deletePrompt(promptId: number): void {
+  const db = getDb(false);
+  const prompt = db
+    .prepare("SELECT conversation_id FROM prompts WHERE id = ?")
+    .get(promptId) as { conversation_id: number } | undefined;
+
+  db.prepare("DELETE FROM prompts WHERE id = ?").run(promptId);
+
+  if (prompt) {
+    const remaining = db
+      .prepare("SELECT COUNT(*) as count FROM prompts WHERE conversation_id = ?")
+      .get(prompt.conversation_id) as { count: number };
+
+    if (remaining.count === 0) {
+      db.prepare("DELETE FROM conversations WHERE id = ?").run(prompt.conversation_id);
+    }
+  }
+
+  db.close();
 }
 
 export function searchPrompts(query: string): PromptWithTopic[] {
