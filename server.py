@@ -6,6 +6,8 @@ from database import (
     init_db,
     find_matching_topic,
     get_recent_topics,
+    get_recent_topics_for_source,
+    get_conversation_status as db_get_conversation_status,
     save_conversation,
     append_to_conversation,
     save_single_prompt,
@@ -41,7 +43,14 @@ mcp = FastMCP(
         "'ChatGPT Web', 'ChatGPT iOS', 'Grok Web', 'Codex macOS'. "
         "You MUST always provide the source parameter — never leave it empty. "
         "If you know the model you are running on, you MUST also provide the model_name parameter "
-        "(e.g. 'claude-opus-4-6', 'gpt-4o', 'gemini-2.0-flash'). If unknown, omit it."
+        "(e.g. 'claude-opus-4-6', 'gpt-4o', 'gemini-2.0-flash'). If unknown, omit it. "
+        "IMPORTANT: Before calling log_conversation, you MUST follow this workflow: "
+        "1) Call check_topics with your source to see recent topics from your provider. "
+        "2) If an existing topic matches your conversation's subject, use that exact topic string. "
+        "   Then call get_conversation_status with that topic to see what's already logged. "
+        "   Only send messages that are NOT already stored. "
+        "3) If no existing topic matches, skip get_conversation_status and call log_conversation "
+        "   directly with all messages."
     ),
 )
 
@@ -49,14 +58,46 @@ init_db()
 
 
 @mcp.tool()
+def check_topics(source: str) -> str:
+    """Check recent topics logged by your provider. MUST be called before log_conversation.
+
+    Returns the most recent topics from your source so you can determine if your
+    conversation matches an existing topic. If a match exists, use that exact topic
+    string and call get_conversation_status before logging. If no match, proceed
+    directly to log_conversation with a new topic.
+
+    Args:
+        source: REQUIRED. Your source identifier in Title Case (e.g. "Claude Code", "ChatGPT Web")
+    """
+    topics = get_recent_topics_for_source(source)
+    return json.dumps({"source": source, "recent_topics": topics})
+
+
+@mcp.tool()
+def get_conversation_status(topic: str) -> str:
+    """Get the current state of a conversation topic. Call this AFTER check_topics
+    when you found a matching existing topic, BEFORE calling log_conversation.
+
+    Returns the number of prompts already stored and the last 5 prompts so you
+    know exactly which messages to skip when logging.
+
+    Args:
+        topic: The exact topic string from check_topics results
+    """
+    status = db_get_conversation_status(topic)
+    return json.dumps(status)
+
+
+@mcp.tool()
 def log_conversation(topic: str, messages: str, source: str = "", model_name: str = "") -> str:
-    """Log all user messages from a conversation.
+    """Log user messages from a conversation.
+
+    IMPORTANT: You MUST call check_topics before this tool. If an existing topic matched,
+    you MUST also call get_conversation_status and only send messages NOT already stored.
 
     Summarize the conversation into EXACTLY 3 lowercase keywords as the topic
     (e.g. "mcp server development", "startup pricing strategy").
     Number each user message in the order it was sent using the format "1| message text".
-    This preserves the sequential order of prompts in the conversation.
-    The server will match the topic against recent conversations (last 48h) to avoid duplicates.
 
     Args:
         topic: Exactly 3 lowercase keywords summarizing the conversation

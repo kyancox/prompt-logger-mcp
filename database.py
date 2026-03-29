@@ -78,6 +78,49 @@ def get_recent_topics(hours: int = 48) -> list[dict]:
         ]
 
 
+def get_recent_topics_for_source(source: str, limit: int = 10) -> list[dict]:
+    with SessionLocal() as session:
+        conversations = (
+            session.query(Conversation)
+            .filter(Conversation.source == source)
+            .order_by(Conversation.updated_at.desc())
+            .limit(limit)
+            .all()
+        )
+        return [
+            {"id": c.id, "topic": c.topic, "prompt_count": len(c.prompts), "updated_at": c.updated_at.isoformat()}
+            for c in conversations
+        ]
+
+
+def get_conversation_status(topic: str, hours: int = 48) -> dict:
+    existing = find_matching_topic(topic, hours=hours)
+    if not existing:
+        return {"exists": False, "last_prompt_index": 0, "last_prompts": []}
+
+    conv_id = existing.id
+    conv_topic = existing.topic
+
+    with SessionLocal() as session:
+        last_prompts = (
+            session.query(Prompt)
+            .filter(Prompt.conversation_id == conv_id)
+            .order_by(Prompt.prompt_index.desc())
+            .limit(5)
+            .all()
+        )
+        return {
+            "exists": True,
+            "conversation_id": conv_id,
+            "topic": conv_topic,
+            "last_prompt_index": last_prompts[0].prompt_index if last_prompts else 0,
+            "last_prompts": [
+                {"index": p.prompt_index, "content": p.content[:100]}
+                for p in reversed(last_prompts)
+            ],
+        }
+
+
 def save_conversation(topic: str, source: str | None, messages: list[str], model_name: str | None = None) -> dict:
     with SessionLocal() as session:
         conversation = Conversation(topic=topic, source=source)
@@ -94,7 +137,11 @@ def save_conversation(topic: str, source: str | None, messages: list[str], model
             session.add(prompt)
 
         session.commit()
-        return {"conversation_id": conversation.id, "topic": topic, "prompts_saved": len(messages)}
+        return {
+            "conversation_id": conversation.id,
+            "topic": topic,
+            "last_prompt_index": len(messages),
+        }
 
 
 def append_to_conversation(conversation_id: int, messages: list[str], model_name: str | None = None) -> dict:
@@ -122,7 +169,12 @@ def append_to_conversation(conversation_id: int, messages: list[str], model_name
 
         conversation.updated_at = datetime.utcnow()
         session.commit()
-        return {"conversation_id": conversation_id, "topic": conversation.topic, "prompts_saved": len(messages)}
+        last_idx = start_index + len(messages) - 1
+        return {
+            "conversation_id": conversation_id,
+            "topic": conversation.topic,
+            "last_prompt_index": last_idx,
+        }
 
 
 def save_single_prompt(topic: str, source: str | None, message: str, model_name: str | None = None) -> dict:
@@ -143,7 +195,11 @@ def save_single_prompt(topic: str, source: str | None, message: str, model_name:
         )
         session.add(prompt)
         session.commit()
-        return {"conversation_id": conversation.id, "topic": topic, "prompts_saved": 1}
+        return {
+            "conversation_id": conversation.id,
+            "topic": topic,
+            "last_prompt_index": prompt.prompt_index,
+        }
 
 
 def get_prompts(limit: int = 10, offset: int = 0, topic: str | None = None) -> list[dict]:
