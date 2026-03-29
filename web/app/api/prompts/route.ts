@@ -1,0 +1,33 @@
+import { NextRequest } from "next/server";
+import {
+  getPromptsByDate,
+  getPromptsByTopic,
+  searchPrompts,
+  getStats,
+} from "@/lib/db";
+
+export async function GET(request: NextRequest) {
+  const { searchParams } = request.nextUrl;
+  const view = searchParams.get("view") || "date";
+  const query = searchParams.get("q");
+
+  try {
+    if (query) {
+      const results = searchPrompts(query);
+      return Response.json({ view: "search", results });
+    }
+
+    if (view === "topic") {
+      const conversations = getPromptsByTopic();
+      return Response.json({ view: "topic", conversations });
+    }
+
+    const dateGroups = getPromptsByDate();
+    const stats = getStats();
+    return Response.json({ view: "date", dateGroups, stats });
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Failed to read database";
+    return Response.json({ error: message }, { status: 500 });
+  }
+}
