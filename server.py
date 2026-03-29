@@ -121,4 +121,9 @@ def search_prompts(query: str, limit: int = 10) -> str:
 
 
 if __name__ == "__main__":
-    mcp.run()
+    import sys
+
+    if "--stdio" in sys.argv:
+        mcp.run()
+    else:
+        mcp.run(transport="streamable-http")

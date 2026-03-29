@@ -9,3 +9,4 @@ kyan_context/
 *.egg-info/
 dist/
 build/
+.claude/
