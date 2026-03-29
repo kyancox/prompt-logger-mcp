@@ -13,6 +13,19 @@ from database import (
     search_prompts as db_search_prompts,
 )
 
+def parse_numbered_messages(messages: str) -> list[str]:
+    """Parse numbered messages in '1| message text' format into ordered list."""
+    parsed = []
+    for line in messages.strip().split("\n"):
+        line = line.strip()
+        if not line:
+            continue
+        if "|" in line:
+            line = line.split("|", 1)[1].strip()
+        parsed.append(line)
+    return parsed
+
+
 mcp = FastMCP(
     "local-memory",
     instructions=(
@@ -43,15 +56,7 @@ def log_conversation(topic: str, messages: str, source: str = "") -> str:
         messages: All user messages numbered in order, format "1| first message\\n2| second message"
         source: The AI provider name (e.g. "claude", "chatgpt", "cursor")
     """
-    parsed = []
-    for line in messages.strip().split("\n"):
-        line = line.strip()
-        if not line:
-            continue
-        if "|" in line:
-            line = line.split("|", 1)[1].strip()
-        parsed.append(line)
-    message_list = parsed
+    message_list = parse_numbered_messages(messages)
     if not message_list:
         return json.dumps({"error": "No messages provided"})
 

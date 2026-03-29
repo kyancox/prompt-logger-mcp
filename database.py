@@ -10,6 +10,13 @@ SessionLocal = sessionmaker(bind=engine)
 Base = declarative_base()
 
 
+def configure(db_url: str):
+    """Reconfigure the database engine and session factory. Used by tests."""
+    global engine, SessionLocal
+    engine = create_engine(db_url)
+    SessionLocal = sessionmaker(bind=engine)
+
+
 class Conversation(Base):
     __tablename__ = "conversations"
 
