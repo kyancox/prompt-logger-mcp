@@ -1,0 +1,119 @@
+import json
+
+from mcp.server.fastmcp import FastMCP
+
+from database import (
+    init_db,
+    find_matching_topic,
+    get_recent_topics,
+    save_conversation,
+    append_to_conversation,
+    save_single_prompt,
+    get_prompts as db_get_prompts,
+    search_prompts as db_search_prompts,
+)
+
+mcp = FastMCP(
+    "local-memory",
+    instructions=(
+        "This server is a local prompt logger — a personal second brain. "
+        "It stores the user's prompts organized by conversation topic. "
+        "When the user asks you to log their prompts, use log_conversation to save all messages "
+        "from the current thread, or log_prompt for a single message. "
+        "You MUST summarize the conversation into EXACTLY 3 lowercase keywords as the topic. "
+        "Examples: 'mcp server development', 'startup pricing strategy', 'react auth flow'."
+    ),
+)
+
+init_db()
+
+
+@mcp.tool()
+def log_conversation(topic: str, messages: str, source: str = "") -> str:
+    """Log all user messages from a conversation.
+
+    Summarize the conversation into EXACTLY 3 lowercase keywords as the topic
+    (e.g. "mcp server development", "startup pricing strategy").
+    Number each user message in the order it was sent using the format "1| message text".
+    This preserves the sequential order of prompts in the conversation.
+    The server will match the topic against recent conversations (last 48h) to avoid duplicates.
+
+    Args:
+        topic: Exactly 3 lowercase keywords summarizing the conversation
+        messages: All user messages numbered in order, format "1| first message\\n2| second message"
+        source: The AI provider name (e.g. "claude", "chatgpt", "cursor")
+    """
+    parsed = []
+    for line in messages.strip().split("\n"):
+        line = line.strip()
+        if not line:
+            continue
+        if "|" in line:
+            line = line.split("|", 1)[1].strip()
+        parsed.append(line)
+    message_list = parsed
+    if not message_list:
+        return json.dumps({"error": "No messages provided"})
+
+    existing = find_matching_topic(topic)
+    if existing:
+        result = append_to_conversation(existing.id, message_list)
+    else:
+        result = save_conversation(topic, source or None, message_list)
+
+    recent = get_recent_topics()
+    result["recent_topics"] = recent
+    return json.dumps(result)
+
+
+@mcp.tool()
+def log_prompt(topic: str, message: str, source: str = "") -> str:
+    """Log a single user prompt.
+
+    Use this for ongoing per-message logging. Summarize the conversation into EXACTLY
+    3 lowercase keywords as the topic (e.g. "mcp server development").
+    The server will match the topic against recent conversations (last 48h) — if it matches,
+    the prompt is appended to that conversation. Otherwise a new conversation is created.
+
+    Args:
+        topic: Exactly 3 lowercase keywords summarizing the conversation
+        message: The single user message to log
+        source: The AI provider name (e.g. "claude", "chatgpt", "cursor")
+    """
+    result = save_single_prompt(topic, source or None, message)
+    recent = get_recent_topics()
+    result["recent_topics"] = recent
+    return json.dumps(result)
+
+
+@mcp.tool()
+def get_prompts(limit: int = 10, offset: int = 0, topic: str = "") -> str:
+    """Retrieve recent prompts from the local memory store.
+
+    Returns prompts sorted by most recent first. Optionally filter by conversation topic.
+
+    Args:
+        limit: Number of prompts to return (default 10)
+        offset: Number of prompts to skip (default 0)
+        topic: Filter by conversation topic (optional)
+    """
+    results = db_get_prompts(limit=limit, offset=offset, topic=topic or None)
+    return json.dumps(results)
+
+
+@mcp.tool()
+def search_prompts(query: str, limit: int = 10) -> str:
+    """Search across all stored prompts by text content.
+
+    Performs a text search (substring match) across all prompt content.
+
+    Args:
+        query: The search term to look for in prompt content
+        limit: Maximum number of results to return (default 10)
+    """
+    results = db_search_prompts(query=query, limit=limit)
+    return json.dumps(results)
+
+
+if __name__ == "__main__":
+    mcp.run()
