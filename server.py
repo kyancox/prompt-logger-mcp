@@ -34,7 +34,12 @@ mcp = FastMCP(
         "When the user asks you to log their prompts, use log_conversation to save all messages "
         "from the current thread, or log_prompt for a single message. "
         "You MUST summarize the conversation into EXACTLY 3 lowercase keywords as the topic. "
-        "Examples: 'mcp server development', 'startup pricing strategy', 'react auth flow'."
+        "Examples: 'mcp server development', 'startup pricing strategy', 'react auth flow'. "
+        "For the source parameter, you MUST identify yourself as EXACTLY 2 Title Case words: "
+        "'{Provider} {Platform}' where Provider is the AI product name and Platform is where "
+        "you are running. Examples: 'Claude Code', 'Claude Desktop', 'Claude Web', 'Claude iOS', "
+        "'ChatGPT Web', 'ChatGPT iOS', 'Grok Web', 'Codex macOS'. "
+        "You MUST always provide the source parameter — never leave it empty."
     ),
 )
 
@@ -54,7 +59,7 @@ def log_conversation(topic: str, messages: str, source: str = "") -> str:
     Args:
         topic: Exactly 3 lowercase keywords summarizing the conversation
         messages: All user messages numbered in order, format "1| first message\\n2| second message"
-        source: The AI provider name (e.g. "claude", "chatgpt", "cursor")
+        source: REQUIRED. Exactly 2 Title Case words: "{Provider} {Platform}" (e.g. "Claude Code", "ChatGPT Web")
     """
     message_list = parse_numbered_messages(messages)
     if not message_list:
@@ -83,7 +88,7 @@ def log_prompt(topic: str, message: str, source: str = "") -> str:
     Args:
         topic: Exactly 3 lowercase keywords summarizing the conversation
         message: The single user message to log
-        source: The AI provider name (e.g. "claude", "chatgpt", "cursor")
+        source: REQUIRED. Exactly 2 Title Case words: "{Provider} {Platform}" (e.g. "Claude Code", "ChatGPT Web")
     """
     result = save_single_prompt(topic, source or None, message)
     recent = get_recent_topics()

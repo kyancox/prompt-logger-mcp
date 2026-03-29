@@ -48,13 +48,17 @@ interface Stats {
 type View = "date" | "topic" | "source" | "search";
 
 function sourceColor(source: string | null): string {
-  switch (source?.toLowerCase()) {
+  const provider = source?.toLowerCase().split(" ")[0];
+  switch (provider) {
     case "claude":
       return "var(--source-claude)";
     case "chatgpt":
       return "var(--source-chatgpt)";
     case "cursor":
+    case "codex":
       return "var(--source-cursor)";
+    case "grok":
+      return "var(--source-grok)";
     default:
       return "var(--source-default)";
   }
