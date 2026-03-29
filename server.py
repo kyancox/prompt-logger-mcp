@@ -50,7 +50,11 @@ mcp = FastMCP(
         "   Then call get_conversation_status with that topic to see what's already logged. "
         "   Only send messages that are NOT already stored. "
         "3) If no existing topic matches, skip get_conversation_status and call log_conversation "
-        "   directly with all messages."
+        "   directly with all messages. "
+        "SPECIAL CASE: If the user explicitly named a topic (e.g. 'log this as mcp features') and "
+        "check_topics returns a similar but not identical match, you MUST ask the user before proceeding: "
+        "'I found an existing conversation: \"{matched_topic}\" ({n} prompts). Add to it, or start a new one?' "
+        "Wait for their answer before calling log_conversation."
     ),
 )
 
