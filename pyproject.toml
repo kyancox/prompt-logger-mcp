@@ -1,0 +1,9 @@
+[project]
+name = "local-memory"
+version = "0.1.0"
+description = "Local MCP server that captures and organizes AI prompts as a personal second brain"
+requires-python = ">=3.11"
+dependencies = [
+    "mcp[cli]>=1.26.0",
+    "sqlalchemy>=2.0",
+]
