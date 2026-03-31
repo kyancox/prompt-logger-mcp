@@ -325,8 +325,8 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchData = useCallback(async (currentView: View, query?: string) => {
-    setLoading(true);
+  const fetchData = useCallback(async (currentView: View, query?: string, silent = false) => {
+    if (!silent) setLoading(true);
     setError(null);
     try {
       const params = new URLSearchParams();
@@ -348,26 +348,32 @@ export default function Home() {
         setSearchResults(data.results);
         setView("search");
       } else if (data.view === "topic") {
-        setConversations(data.conversations);
+        setConversations(prev => JSON.stringify(prev) === JSON.stringify(data.conversations) ? prev : data.conversations);
         setView("topic");
       } else if (data.view === "source") {
-        setSourceGroups(data.sourceGroups);
+        setSourceGroups(prev => JSON.stringify(prev) === JSON.stringify(data.sourceGroups) ? prev : data.sourceGroups);
         setView("source");
       } else {
-        setDateGroups(data.dateGroups);
-        setStats(data.stats);
+        setDateGroups(prev => JSON.stringify(prev) === JSON.stringify(data.dateGroups) ? prev : data.dateGroups);
+        setStats(prev => JSON.stringify(prev) === JSON.stringify(data.stats) ? prev : data.stats);
         setView("date");
       }
     } catch {
       setError("Failed to connect to database. Make sure prompts.db exists.");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     fetchData("date");
   }, [fetchData]);
+
+  useEffect(() => {
+    if (view === "search") return;
+    const interval = setInterval(() => fetchData(view, undefined, true), 1000);
+    return () => clearInterval(interval);
+  }, [view, fetchData]);
 
   const handleViewChange = (newView: View) => {
     if (newView === "search") return;
