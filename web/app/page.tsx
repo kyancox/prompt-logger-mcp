@@ -219,7 +219,7 @@ function ConversationCard({
                 </span>
                 <div className="flex-1 min-w-0">
                   <p
-                    className="text-[13px] leading-relaxed break-words"
+                    className="text-[13px] leading-relaxed break-words whitespace-pre-wrap"
                     style={{ color: "var(--text-primary)" }}
                   >
                     {prompt.content}

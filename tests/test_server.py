@@ -45,6 +45,43 @@ class TestParseNumberedMessages:
         result = parse_numbered_messages(raw)
         assert result == ["hello world", "goodbye"]
 
+    def test_multiline_message_not_split(self):
+        # Regression: a prompt with embedded newlines must be stored as one entry,
+        # not fragmented into multiple prompts (caught by real Codex tool call).
+        raw = (
+            "1| i want to add a new quiz. quiz 3.\n"
+            "2| ok. walk me through what i need to do for quiz 3 step by step\n"
+            "3| csv path: test_data/sp26/Quiz 3.csv\n"
+            "rubric path: other_data/quiz3_rubric.tex\n"
+            "\n"
+            "go\n"
+            "4| you are talking way too much. just tell me what we need to do\n"
+            "5| start with creating the config\n"
+            "6| build the 2 templates\n"
+            "7| great work. it worked perfectly. now write a md file\n"
+            "8| great now lets do quiz 4 first. \n"
+            "\n"
+            "a note about quiz 4:\n"
+            "i don't have the REAL csv yet. it hasn't been released to students yet.\n"
+            "here is the rubric for other_data/quiz4.tex\n"
+            "\n"
+            "note that this is DP and has a lot of matrices.\n"
+            "\n"
+            "i would like to take care of quiz 4 now, before it gets released.\n"
+            "9| yeah create the config py"
+        )
+        result = parse_numbered_messages(raw)
+        assert len(result) == 9
+        # message 3 has continuation lines
+        assert result[2].startswith("csv path: test_data/sp26/Quiz 3.csv")
+        assert "rubric path" in result[2]
+        assert "go" in result[2]
+        # message 8 has several continuation lines with newlines and blank lines
+        assert result[7].startswith("great now lets do quiz 4 first.")
+        assert "a note about quiz 4" in result[7]
+        assert "i don't have the REAL csv yet" in result[7]
+        assert "i would like to take care of quiz 4 now" in result[7]
+
 
 class TestLogConversationTool:
     def test_new_conversation(self):
@@ -54,7 +91,7 @@ class TestLogConversationTool:
             source="claude",
         ))
         assert result["topic"] == "mcp server development"
-        assert result["prompts_saved"] == 3
+        assert result["last_prompt_index"] == 3
         assert "recent_topics" in result
 
     def test_returns_recent_topics(self):
@@ -97,7 +134,7 @@ class TestLogPromptTool:
             source="claude",
         ))
         assert result["topic"] == "mcp server development"
-        assert result["prompts_saved"] == 1
+        assert result["last_prompt_index"] == 1
         assert "recent_topics" in result
 
 

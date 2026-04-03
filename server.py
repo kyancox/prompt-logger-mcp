@@ -1,4 +1,5 @@
 import json
+import re
 
 from mcp.server.fastmcp import FastMCP
 
@@ -16,15 +17,26 @@ from database import (
 )
 
 def parse_numbered_messages(messages: str) -> list[str]:
-    """Parse numbered messages in '1| message text' format into ordered list."""
+    """Parse numbered messages in '1| message text' format into ordered list.
+
+    Lines not starting with N| are treated as continuations of the previous message,
+    preserving multi-line prompts as a single entry.
+    """
     parsed = []
-    for line in messages.strip().split("\n"):
-        line = line.strip()
-        if not line:
-            continue
-        if "|" in line:
-            line = line.split("|", 1)[1].strip()
-        parsed.append(line)
+    current = None
+    for line in messages.split("\n"):
+        if re.match(r"^\d+\|", line.strip()):
+            if current is not None:
+                parsed.append(current.strip())
+            current = line.split("|", 1)[1].lstrip(" ")
+        else:
+            if current is not None:
+                current += "\n" + line
+    if current is not None:
+        parsed.append(current.strip())
+    # fallback: no numbered format, split by non-empty lines
+    if not parsed:
+        parsed = [l.strip() for l in messages.strip().split("\n") if l.strip()]
     return parsed
 
 

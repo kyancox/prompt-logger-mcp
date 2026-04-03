@@ -25,7 +25,7 @@ class TestSaveConversation:
     def test_creates_conversation_with_prompts(self):
         result = save_conversation("mcp server development", "claude", ["hello", "world"])
         assert result["topic"] == "mcp server development"
-        assert result["prompts_saved"] == 2
+        assert result["last_prompt_index"] == 2
 
     def test_prompts_are_indexed_sequentially(self):
         save_conversation("mcp server development", "claude", ["first", "second", "third"])
@@ -45,7 +45,7 @@ class TestAppendToConversation:
         conv_id = result["conversation_id"]
 
         result = append_to_conversation(conv_id, ["third", "fourth"])
-        assert result["prompts_saved"] == 2
+        assert result["last_prompt_index"] == 4
 
         prompts = get_prompts(limit=10)
         assert len(prompts) == 4
@@ -61,7 +61,7 @@ class TestAppendToConversation:
     def test_index_is_15th_after_14_prompts(self):
         result = save_conversation("mcp server development", "claude",
             [f"message {i}" for i in range(1, 15)])
-        assert result["prompts_saved"] == 14
+        assert result["last_prompt_index"] == 14
 
         save_single_prompt("mcp server development", "claude", "the 15th message")
 
@@ -78,7 +78,7 @@ class TestAppendToConversation:
 class TestSaveSinglePrompt:
     def test_creates_new_when_no_match(self):
         result = save_single_prompt("mcp server development", "claude", "hello")
-        assert result["prompts_saved"] == 1
+        assert result["last_prompt_index"] == 1
         assert result["topic"] == "mcp server development"
 
     def test_appends_when_topic_matches(self):
