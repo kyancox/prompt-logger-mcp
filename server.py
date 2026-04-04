@@ -42,6 +42,7 @@ def parse_numbered_messages(messages: str) -> list[str]:
 
 mcp = FastMCP(
     "local-memory",
+    host="0.0.0.0",
     instructions=(
         "This server is a local prompt logger — a personal second brain. "
         "It stores the user's prompts organized by conversation topic. "
